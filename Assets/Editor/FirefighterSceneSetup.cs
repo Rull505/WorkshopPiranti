@@ -74,6 +74,11 @@ public static class FirefighterSceneSetup
         lightGo.AddComponent<UniversalAdditionalLightData>();
         lightGo.transform.rotation = Quaternion.Euler(36f, -32f, 0f);
 
+        // Audio SFX Kebakaran, Semprotan Air, dan Desis Uap
+        AudioClip fireLoopClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_fire_loop.ogg");
+        AudioClip waterSprayClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_water_spray_loop.ogg");
+        AudioClip steamSizzleClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_steam_sizzle_loop.ogg");
+
         // Lingkungan Hutan + 8 Pohon Utama yang Benar-Benar Bisa Terbakar
         List<FireTarget> burningTrees = BuildBurningForestEnvironment(
             forestGroundMat,
@@ -87,7 +92,8 @@ public static class FirefighterSceneSetup
             charMat,
             flameParticleMat,
             emberParticleMat,
-            steamParticleMat
+            steamParticleMat,
+            fireLoopClip
         );
 
         // First-Person Player (gerak kiri-kanan saja + partikel air terkunci tepat di NozzleTip)
@@ -98,6 +104,8 @@ public static class FirefighterSceneSetup
             nozzleHoleMat,
             waterParticleMat,
             waterStreamLineMat,
+            waterSprayClip,
+            steamSizzleClip,
             out SensorInputReader sensorInput,
             out FirstPersonSensorController playerController,
             out WaterSprayer waterSprayer
@@ -158,7 +166,8 @@ public static class FirefighterSceneSetup
         Material charMat,
         Material flameMat,
         Material emberMat,
-        Material steamMat)
+        Material steamMat,
+        AudioClip fireLoopClip)
     {
         GameObject envRoot = new GameObject("ForestEnvironment");
 
@@ -201,7 +210,8 @@ public static class FirefighterSceneSetup
                 charMat,
                 flameMat,
                 emberMat,
-                steamMat
+                steamMat,
+                fireLoopClip
             );
             burningTrees.Add(treeTarget);
         }
@@ -272,7 +282,8 @@ public static class FirefighterSceneSetup
         Material charMat,
         Material flameMat,
         Material emberMat,
-        Material steamMat)
+        Material steamMat,
+        AudioClip fireLoopClip)
     {
         GameObject treeRoot = new GameObject(name);
         treeRoot.transform.SetParent(parent, false);
@@ -322,6 +333,17 @@ public static class FirefighterSceneSetup
         pointLight.shadows = LightShadows.None;
         lightGo.AddComponent<UniversalAdditionalLightData>();
 
+        // Audio Kebakaran 3D per pohon
+        AudioSource fireAudio = treeRoot.AddComponent<AudioSource>();
+        fireAudio.clip = fireLoopClip;
+        fireAudio.loop = true;
+        fireAudio.playOnAwake = false;
+        fireAudio.spatialBlend = 0.85f;
+        fireAudio.rolloffMode = AudioRolloffMode.Linear;
+        fireAudio.minDistance = 2.5f;
+        fireAudio.maxDistance = 16f;
+        fireAudio.volume = 0.55f;
+
         FireTarget target = treeRoot.AddComponent<FireTarget>();
         target.maxHealth = 85f;
         target.regrowRate = 0f;
@@ -334,6 +356,8 @@ public static class FirefighterSceneSetup
         target.healthyLeafMaterial = healthyLeafMat;
         target.burningLeafMaterial = burningLeafMat;
         target.extinguishedLeafMaterial = extinguishedLeafMat;
+        target.fireAudioSource = fireAudio;
+        target.maxFireVolume = 0.55f;
 
         return target;
     }
@@ -405,6 +429,8 @@ public static class FirefighterSceneSetup
         Material nozzleHoleMat,
         Material waterMat,
         Material waterLineMat,
+        AudioClip waterSprayClip,
+        AudioClip steamSizzleClip,
         out SensorInputReader sensorInput,
         out FirstPersonSensorController playerController,
         out WaterSprayer waterSprayer)
@@ -500,6 +526,25 @@ public static class FirefighterSceneSetup
         ParticleSystem waterStreamPs = CreateWaterStreamParticles(nozzleTip.transform, waterMat);
         ParticleSystem waterSplashPs = CreateWaterSplashParticles(playerRoot.transform, waterMat);
 
+        // Audio semprotan air dari ujung selang
+        AudioSource sprayAudio = nozzleTip.AddComponent<AudioSource>();
+        sprayAudio.clip = waterSprayClip;
+        sprayAudio.loop = true;
+        sprayAudio.playOnAwake = false;
+        sprayAudio.spatialBlend = 0.2f;
+        sprayAudio.volume = 0.38f;
+
+        // Audio desis uap saat air mengenai pohon yang terbakar
+        AudioSource sizzleAudio = waterSplashPs.gameObject.AddComponent<AudioSource>();
+        sizzleAudio.clip = steamSizzleClip;
+        sizzleAudio.loop = true;
+        sizzleAudio.playOnAwake = false;
+        sizzleAudio.spatialBlend = 0.7f;
+        sizzleAudio.rolloffMode = AudioRolloffMode.Linear;
+        sizzleAudio.minDistance = 2f;
+        sizzleAudio.maxDistance = 16f;
+        sizzleAudio.volume = 0f;
+
         waterSprayer = hosePivot.AddComponent<WaterSprayer>();
         waterSprayer.autoSpray = true;
         waterSprayer.sprayRange = 14f;
@@ -512,6 +557,10 @@ public static class FirefighterSceneSetup
         waterSprayer.waterStreamParticles = waterStreamPs;
         waterSprayer.waterSplashParticles = waterSplashPs;
         waterSprayer.waterStreamLine = streamLine;
+        waterSprayer.sprayAudioSource = sprayAudio;
+        waterSprayer.sizzleAudioSource = sizzleAudio;
+        waterSprayer.sprayVolume = 0.38f;
+        waterSprayer.sizzleVolume = 0.52f;
     }
 
     private static void BuildHUD(

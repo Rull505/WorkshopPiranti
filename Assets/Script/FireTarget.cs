@@ -26,6 +26,8 @@ public class FireTarget : MonoBehaviour
 
     [Header("Audio (Opsional)")]
     public AudioSource fireAudioSource;
+    [Range(0f, 1f)]
+    public float maxFireVolume = 0.55f;
 
     public event Action<FireTarget, float> OnHealthNormalizedChanged;
     public event Action<FireTarget> OnExtinguished;
@@ -145,9 +147,14 @@ public class FireTarget : MonoBehaviour
                 fireLight.enabled = true;
             }
 
-            if (fireAudioSource != null && !fireAudioSource.isPlaying)
+            if (fireAudioSource != null && fireAudioSource.clip != null)
             {
-                fireAudioSource.Play();
+                fireAudioSource.loop = true;
+                fireAudioSource.time = UnityEngine.Random.Range(0f, fireAudioSource.clip.length);
+                if (!fireAudioSource.isPlaying)
+                {
+                    fireAudioSource.Play();
+                }
             }
         }
         else
@@ -285,7 +292,7 @@ public class FireTarget : MonoBehaviour
 
         if (fireAudioSource != null)
         {
-            fireAudioSource.volume = ratio;
+            fireAudioSource.volume = _isIgnited ? ratio * maxFireVolume : 0f;
         }
     }
 }

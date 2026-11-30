@@ -25,6 +25,12 @@ public class WaterSprayer : MonoBehaviour
     public ParticleSystem waterSplashParticles;
     public LineRenderer waterStreamLine;
     public AudioSource sprayAudioSource;
+    [Tooltip("Suara desis uap saat semprotan air mengenai api.")]
+    public AudioSource sizzleAudioSource;
+    [Range(0f, 1f)]
+    public float sprayVolume = 0.38f;
+    [Range(0f, 1f)]
+    public float sizzleVolume = 0.52f;
 
     [Header("Fisika & Bentuk Aliran Air")]
     public int streamSegments = 18;
@@ -101,12 +107,14 @@ public class WaterSprayer : MonoBehaviour
             _isHittingFire = false;
             _currentHitFire = null;
             StopSplash();
+            UpdateSizzleAudio(false);
             return;
         }
 
         // Dijalankan di Update() dengan DefaultExecutionOrder(50):
         // setelah FirstPersonSensorController memindahkan player, dan SEBELUM Unity mensimulasikan ParticleSystem.
         PerformWaterCast();
+        UpdateSizzleAudio(_isHittingFire);
     }
 
     public void SetSpraying(bool active)
@@ -132,7 +140,9 @@ public class WaterSprayer : MonoBehaviour
 
         if (sprayAudioSource != null)
         {
-            if (active && !sprayAudioSource.isPlaying)
+            sprayAudioSource.loop = true;
+            sprayAudioSource.volume = sprayVolume;
+            if (active && sprayAudioSource.clip != null && !sprayAudioSource.isPlaying)
             {
                 sprayAudioSource.Play();
             }
@@ -147,6 +157,33 @@ public class WaterSprayer : MonoBehaviour
             _isHittingFire = false;
             _currentHitFire = null;
             StopSplash();
+            if (sizzleAudioSource != null && sizzleAudioSource.isPlaying)
+            {
+                sizzleAudioSource.Stop();
+            }
+        }
+    }
+
+    private void UpdateSizzleAudio(bool hittingFire)
+    {
+        if (sizzleAudioSource == null || sizzleAudioSource.clip == null)
+        {
+            return;
+        }
+
+        float targetVol = hittingFire ? sizzleVolume : 0f;
+        if (hittingFire && !sizzleAudioSource.isPlaying)
+        {
+            sizzleAudioSource.loop = true;
+            sizzleAudioSource.volume = 0f;
+            sizzleAudioSource.Play();
+        }
+
+        sizzleAudioSource.volume = Mathf.MoveTowards(sizzleAudioSource.volume, targetVol, Time.deltaTime * 4.5f);
+
+        if (!hittingFire && sizzleAudioSource.isPlaying && sizzleAudioSource.volume <= 0.001f)
+        {
+            sizzleAudioSource.Stop();
         }
     }
 
