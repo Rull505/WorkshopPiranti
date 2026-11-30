@@ -15,15 +15,16 @@ public class FireGameManager : MonoBehaviour
     [Tooltip("Daftar seluruh pohon dengan komponen FireTarget di area hutan depan.")]
     public List<FireTarget> fireTargets = new List<FireTarget>();
 
-    [Header("Pengaturan Gelombang Kebakaran")]
-    [Tooltip("Jumlah pohon yang menyala sekaligus dalam 1 gelombang.")]
+    [Header("Pengaturan Ronde & Selesai")]
+    [Tooltip("Jumlah total ronde sebelum game selesai (menang).")]
+    public int totalWaves = 3;
+    [Tooltip("Jumlah pohon yang menyala sekaligus dalam 1 ronde.")]
     public int firesPerWave = 3;
-    [Tooltip("Jika aktif, saat semua pohon yang terbakar padam, api otomatis menyala di pohon-pohon berbeda.")]
-    public bool autoSpawnNextWave = true;
-    public float nextWaveDelay = 2.0f;
+    public float nextWaveDelay = 1.6f;
 
     [Header("Referensi Player")]
     public FirstPersonSensorController playerController;
+    public WaterSprayer waterSprayer;
     public KeyCode restartKey = KeyCode.R;
 
     [Header("Audio (Opsional)")]
@@ -32,13 +33,14 @@ public class FireGameManager : MonoBehaviour
     public AudioClip victoryClip;
 
     public event Action<float, int, int> OnProgressChanged;
-    public event Action<int, float> OnWaveCleared;
-    public event Action<int> OnWaveStarted;
-    public event Action<float> OnGameWon;
+    public event Action<int, int> OnWaveCleared;
+    public event Action<int, int> OnWaveStarted;
+    public event Action<float, int> OnGameWon;
     public event Action OnGameRestarted;
 
     public FirefighterGameState CurrentState { get; private set; } = FirefighterGameState.Playing;
     public int CurrentWave { get; private set; } = 1;
+    public int TotalWaves => Mathf.Max(1, totalWaves);
     public int TotalExtinguishedFires { get; private set; }
     public float ElapsedTime { get; private set; }
     public float ExtinguishProgress { get; private set; }
@@ -57,6 +59,11 @@ public class FireGameManager : MonoBehaviour
         {
             FireTarget[] found = FindObjectsByType<FireTarget>(FindObjectsSortMode.None);
             fireTargets.AddRange(found);
+        }
+
+        if (waterSprayer == null)
+        {
+            waterSprayer = FindFirstObjectByType<WaterSprayer>();
         }
     }
 
@@ -86,9 +93,11 @@ public class FireGameManager : MonoBehaviour
 
     private void Start()
     {
+        CurrentWave = 1;
+        CurrentState = FirefighterGameState.Playing;
         IgniteRandomTreesForWave();
         RecalculateProgress();
-        OnWaveStarted?.Invoke(CurrentWave);
+        OnWaveStarted?.Invoke(CurrentWave, TotalWaves);
     }
 
     private void Update()
@@ -126,9 +135,14 @@ public class FireGameManager : MonoBehaviour
             playerController.ResetTransform();
         }
 
+        if (waterSprayer != null && waterSprayer.autoSpray)
+        {
+            waterSprayer.SetSpraying(true);
+        }
+
         RecalculateProgress();
         OnGameRestarted?.Invoke();
-        OnWaveStarted?.Invoke(CurrentWave);
+        OnWaveStarted?.Invoke(CurrentWave, TotalWaves);
     }
 
     public void StartNextWave()
@@ -138,7 +152,7 @@ public class FireGameManager : MonoBehaviour
 
         IgniteRandomTreesForWave();
         RecalculateProgress();
-        OnWaveStarted?.Invoke(CurrentWave);
+        OnWaveStarted?.Invoke(CurrentWave, TotalWaves);
     }
 
     private void HandleFireHealthChanged(FireTarget target, float normalizedHealth)
@@ -162,24 +176,30 @@ public class FireGameManager : MonoBehaviour
             return;
         }
 
-        PlayClip(victoryClip);
-
-        if (autoSpawnNextWave)
+        // Semua api di ronde ini sudah padam
+        if (CurrentWave < TotalWaves)
         {
+            PlayClip(extinguishFireClip);
             CurrentState = FirefighterGameState.WaveCleared;
             _nextWaveTimer = nextWaveDelay;
-            OnWaveCleared?.Invoke(CurrentWave, ElapsedTime);
+            OnWaveCleared?.Invoke(CurrentWave, TotalWaves);
         }
         else if (CurrentState != FirefighterGameState.Won)
         {
             CurrentState = FirefighterGameState.Won;
-            OnGameWon?.Invoke(ElapsedTime);
+            PlayClip(victoryClip);
+
+            if (waterSprayer != null)
+            {
+                waterSprayer.SetSpraying(false);
+            }
+
+            OnGameWon?.Invoke(ElapsedTime, TotalExtinguishedFires);
         }
     }
 
     private void IgniteRandomTreesForWave()
     {
-        // Simpan pohon gelombang sebelumnya agar gelombang baru membakar pohon yang berbeda
         _previousWaveTargets.Clear();
         for (int i = 0; i < _activeWaveTargets.Count; i++)
         {
@@ -188,7 +208,6 @@ public class FireGameManager : MonoBehaviour
 
         _activeWaveTargets.Clear();
 
-        // Matikan semua pohon dulu
         for (int i = 0; i < fireTargets.Count; i++)
         {
             if (fireTargets[i] != null)
@@ -199,7 +218,6 @@ public class FireGameManager : MonoBehaviour
 
         int targetCount = Mathf.Clamp(firesPerWave, 1, fireTargets.Count);
 
-        // Prioritaskan pohon yang belum terbakar di gelombang sebelumnya
         _candidatePool.Clear();
         for (int i = 0; i < fireTargets.Count; i++)
         {
@@ -216,7 +234,6 @@ public class FireGameManager : MonoBehaviour
             _activeWaveTargets.Add(_candidatePool[i]);
         }
 
-        // Jika jumlah pohon lebih sedikit dari 2x firesPerWave, lengkapi dari sisa pohon
         if (_activeWaveTargets.Count < targetCount)
         {
             _candidatePool.Clear();
@@ -236,7 +253,6 @@ public class FireGameManager : MonoBehaviour
             }
         }
 
-        // Nyalakan api pada pohon-pohon terpilih
         for (int i = 0; i < _activeWaveTargets.Count; i++)
         {
             _activeWaveTargets[i].SetIgnited(true, false);

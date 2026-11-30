@@ -15,8 +15,7 @@ public static class FirefighterSceneSetup
     private const string MaterialsFolder = "Assets/Materials";
     private const string SoftParticleTexPath = "Assets/Materials/SoftParticle.png";
     private const string WhiteSpritePath = "Assets/Materials/WhiteSquare.png";
-    private const string ReticleSpritePath = "Assets/Materials/TacticalReticle.png";
-    private const string DotSpritePath = "Assets/Materials/StatusDot.png";
+    private const string SimpleCrosshairPath = "Assets/Materials/SimpleCrosshair.png";
 
     [MenuItem("WorkshopPiranti/Setup Firefighter Game Scene", false, 1)]
     public static void SetupFirefighterGameScene()
@@ -31,8 +30,7 @@ public static class FirefighterSceneSetup
 
         Texture2D softParticleTex = EnsureSoftParticleTexture();
         Sprite whiteSprite = EnsureWhiteSprite();
-        Sprite reticleSprite = EnsureTacticalReticleSprite();
-        Sprite dotSprite = EnsureDotSprite();
+        Sprite crosshairSprite = EnsureSimpleCrosshairSprite();
 
         // Material Hutan Kebakaran (URP Lit)
         Material forestGroundMat = CreateLitMaterial("ForestGroundMat", new Color(0.14f, 0.21f, 0.11f), 0.08f, 0.0f);
@@ -105,7 +103,7 @@ public static class FirefighterSceneSetup
             out WaterSprayer waterSprayer
         );
 
-        // Game Manager
+        // Game Manager (3 ronde, tiap ronde 3 pohon berbeda, lalu selesai!)
         GameObject managerGo = new GameObject("GameManager");
         FireGameManager gameManager = managerGo.AddComponent<FireGameManager>();
         AudioSource sfxSource = managerGo.AddComponent<AudioSource>();
@@ -113,16 +111,17 @@ public static class FirefighterSceneSetup
         sfxSource.spatialBlend = 0f;
 
         gameManager.fireTargets = burningTrees;
+        gameManager.totalWaves = 3;
         gameManager.firesPerWave = 3;
-        gameManager.autoSpawnNextWave = true;
-        gameManager.nextWaveDelay = 2.0f;
+        gameManager.nextWaveDelay = 1.6f;
         gameManager.playerController = playerController;
+        gameManager.waterSprayer = waterSprayer;
         gameManager.sfxSource = sfxSource;
         gameManager.extinguishFireClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_parry.wav");
         gameManager.victoryClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/sfx_critical.wav");
 
-        // Forestry Field Instrument HUD (non-slop, high contrast, diegetic)
-        BuildHUD(gameManager, sensorInput, waterSprayer, whiteSprite, reticleSprite, dotSprite);
+        // HUD sederhana tanpa kotak-kotak berat
+        BuildHUD(gameManager, sensorInput, waterSprayer, whiteSprite, crosshairSprite);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
@@ -520,18 +519,9 @@ public static class FirefighterSceneSetup
         SensorInputReader sensorInput,
         WaterSprayer waterSprayer,
         Sprite whiteSprite,
-        Sprite reticleSprite,
-        Sprite dotSprite)
+        Sprite crosshairSprite)
     {
         Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-        // Palet Forestry Field Instrument (bukan dark-blue/neon SaaS)
-        Color charcoalBg = new Color(0.086f, 0.078f, 0.071f, 0.80f);
-        Color hairlineRule = new Color(0.96f, 0.92f, 0.86f, 0.16f);
-        Color parchmentText = new Color(0.96f, 0.93f, 0.88f, 1f);
-        Color mutedParchment = new Color(0.78f, 0.74f, 0.69f, 0.88f);
-        Color emberOrange = new Color(0.91f, 0.42f, 0.14f, 1f);
-        Color railTrack = new Color(0.22f, 0.20f, 0.18f, 0.92f);
 
         GameObject canvasGo = new GameObject("HUDCanvas");
         Canvas canvas = canvasGo.AddComponent<Canvas>();
@@ -549,217 +539,134 @@ public static class FirefighterSceneSetup
         hud.sensorInput = sensorInput;
         hud.waterSprayer = waterSprayer;
 
-        // ============================================================
-        // 1. TOP-LEFT: FORESTRY CONTAINMENT INSTRUMENT (Asymmetric, Sightline Clear)
-        // ============================================================
-        GameObject sectorCluster = CreateUIObject("SectorInstrument", canvasGo.transform);
-        RectTransform scRect = sectorCluster.GetComponent<RectTransform>();
-        scRect.anchorMin = new Vector2(0f, 1f);
-        scRect.anchorMax = new Vector2(0f, 1f);
-        scRect.pivot = new Vector2(0f, 1f);
-        scRect.anchoredPosition = new Vector2(36f, -32f);
-        scRect.sizeDelta = new Vector2(356f, 114f);
-
-        Image scBg = sectorCluster.AddComponent<Image>();
-        scBg.sprite = whiteSprite;
-        scBg.color = charcoalBg;
-
-        // Garis tipis atas & bawah (gaya instrumen lapangan, bukan border tebal neon)
-        CreateHairline("TopRule", sectorCluster.transform, whiteSprite, hairlineRule, true, 0f);
-        CreateHairline("BottomRule", sectorCluster.transform, whiteSprite, hairlineRule, false, 0f);
-
-        // Baris 1: SEKTOR 01  |  00:00  |  PADAM 0
-        hud.sectorLabel = CreateUIText("SectorLabel", sectorCluster.transform, font, "SEKTOR 01", 18,
-            TextAnchor.MiddleLeft, emberOrange, new Vector2(18f, -14f), new Vector2(124f, 24f),
+        // Kiri Atas: Teks polos dengan bayangan tipis + 1 bar progress sederhana (tanpa kotak/panel)
+        hud.roundLabel = CreateShadowText("RoundLabel", canvasGo.transform, font, "Ronde 1 / 3", 28,
+            TextAnchor.MiddleLeft, Color.white, new Vector2(36f, -30f), new Vector2(260f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), FontStyle.Bold);
 
-        hud.timerLabel = CreateUIText("TimerLabel", sectorCluster.transform, font, "00:00", 18,
-            TextAnchor.MiddleCenter, parchmentText, new Vector2(0f, -14f), new Vector2(88f, 24f),
-            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), FontStyle.Normal);
+        hud.fireCountLabel = CreateShadowText("FireCountLabel", canvasGo.transform, font, "Api padam: 0 / 3", 19,
+            TextAnchor.MiddleLeft, new Color(1f, 1f, 1f, 0.88f), new Vector2(36f, -66f), new Vector2(240f, 26f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), FontStyle.Normal);
 
-        hud.extinguishedCountLabel = CreateUIText("ExtinguishedCount", sectorCluster.transform, font, "PADAM  0", 16,
-            TextAnchor.MiddleRight, mutedParchment, new Vector2(-18f, -14f), new Vector2(110f, 24f),
+        GameObject barTrackGo = CreateUIObject("ProgressTrack", canvasGo.transform);
+        RectTransform trackRect = barTrackGo.GetComponent<RectTransform>();
+        trackRect.anchorMin = new Vector2(0f, 1f);
+        trackRect.anchorMax = new Vector2(0f, 1f);
+        trackRect.pivot = new Vector2(0f, 1f);
+        trackRect.anchoredPosition = new Vector2(36f, -98f);
+        trackRect.sizeDelta = new Vector2(220f, 8f);
+        Image trackImg = barTrackGo.AddComponent<Image>();
+        trackImg.sprite = whiteSprite;
+        trackImg.color = new Color(0f, 0f, 0f, 0.45f);
+
+        GameObject barFillGo = CreateUIObject("ProgressFill", barTrackGo.transform);
+        RectTransform fillRect = barFillGo.GetComponent<RectTransform>();
+        fillRect.anchorMin = new Vector2(0f, 0f);
+        fillRect.anchorMax = new Vector2(0f, 1f);
+        fillRect.offsetMin = Vector2.zero;
+        fillRect.offsetMax = Vector2.zero;
+        Image fillImg = barFillGo.AddComponent<Image>();
+        fillImg.sprite = whiteSprite;
+        fillImg.color = new Color(0.95f, 0.56f, 0.22f, 1f);
+        hud.progressFillRect = fillRect;
+
+        // Kanan Atas: Timer polos dengan bayangan tipis
+        hud.timerLabel = CreateShadowText("TimerLabel", canvasGo.transform, font, "00:00", 26,
+            TextAnchor.MiddleRight, Color.white, new Vector2(-36f, -30f), new Vector2(140f, 34f),
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), FontStyle.Bold);
 
-        // Baris 2: Label + Persentase besar di kanan
-        CreateUIText("ContainmentCaption", sectorCluster.transform, font, "PEMADAMAN SEKTOR", 13,
-            TextAnchor.MiddleLeft, mutedParchment, new Vector2(18f, -45f), new Vector2(210f, 18f),
-            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), FontStyle.Bold);
+        // Tengah: Crosshair titik+garis simpel
+        GameObject chGo = CreateUIObject("Crosshair", canvasGo.transform);
+        RectTransform chRect = chGo.GetComponent<RectTransform>();
+        chRect.anchorMin = new Vector2(0.5f, 0.5f);
+        chRect.anchorMax = new Vector2(0.5f, 0.5f);
+        chRect.sizeDelta = new Vector2(20f, 20f);
+        Image chImg = chGo.AddComponent<Image>();
+        chImg.sprite = crosshairSprite;
+        chImg.color = hud.crosshairNormalColor;
+        chImg.raycastTarget = false;
+        hud.crosshairImage = chImg;
 
-        hud.percentLabel = CreateUIText("PercentLabel", sectorCluster.transform, font, "0%", 20,
-            TextAnchor.MiddleRight, parchmentText, new Vector2(-18f, -42f), new Vector2(80f, 24f),
-            new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), FontStyle.Bold);
-
-        // Baris 3: Containment Progress Rail (digerakkan oleh RectTransform anchorMax.x -> 100% bebas macet!)
-        GameObject barTrackGo = CreateUIObject("ContainmentTrack", sectorCluster.transform);
-        RectTransform barTrackRect = barTrackGo.GetComponent<RectTransform>();
-        barTrackRect.anchorMin = new Vector2(0f, 1f);
-        barTrackRect.anchorMax = new Vector2(1f, 1f);
-        barTrackRect.pivot = new Vector2(0.5f, 1f);
-        barTrackRect.offsetMin = new Vector2(18f, -79f);
-        barTrackRect.offsetMax = new Vector2(-18f, -69f);
-        Image barTrackImg = barTrackGo.AddComponent<Image>();
-        barTrackImg.sprite = whiteSprite;
-        barTrackImg.color = railTrack;
-
-        GameObject barFillGo = CreateUIObject("ContainmentFill", barTrackGo.transform);
-        RectTransform barFillRect = barFillGo.GetComponent<RectTransform>();
-        barFillRect.anchorMin = new Vector2(0f, 0f);
-        barFillRect.anchorMax = new Vector2(0f, 1f); // mulai 0% lebar
-        barFillRect.offsetMin = Vector2.zero;
-        barFillRect.offsetMax = Vector2.zero;
-        Image barFillImg = barFillGo.AddComponent<Image>();
-        barFillImg.sprite = whiteSprite;
-        barFillImg.color = emberOrange;
-        hud.progressFillRect = barFillRect;
-        hud.progressFillImage = barFillImg;
-
-        // Baris 4: 3 Slot Indikator Pohon Api (masing-masing mewakili 1 pohon terbakar di sektor ini)
-        CreateUIText("FireSlotsCaption", sectorCluster.transform, font, "TITIK API", 12,
-            TextAnchor.MiddleLeft, mutedParchment, new Vector2(18f, -92f), new Vector2(84f, 16f),
-            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), FontStyle.Bold);
-
-        Image[] pips = new Image[3];
-        for (int i = 0; i < 3; i++)
-        {
-            GameObject pipGo = CreateUIObject("FirePip_" + (i + 1), sectorCluster.transform);
-            RectTransform pipRect = pipGo.GetComponent<RectTransform>();
-            pipRect.anchorMin = new Vector2(0f, 1f);
-            pipRect.anchorMax = new Vector2(0f, 1f);
-            pipRect.pivot = new Vector2(0f, 1f);
-            pipRect.anchoredPosition = new Vector2(104f + i * 78f, -94f);
-            pipRect.sizeDelta = new Vector2(70f, 8f);
-
-            Image pipImg = pipGo.AddComponent<Image>();
-            pipImg.sprite = whiteSprite;
-            pipImg.color = emberOrange;
-            pips[i] = pipImg;
-        }
-        hud.fireSlotPips = pips;
-
-        // ============================================================
-        // 2. CENTER: TACTICAL WATER RETICLE + TARGET FIRE MICRO-BAR
-        // ============================================================
-        GameObject reticleGo = CreateUIObject("TacticalReticle", canvasGo.transform);
-        RectTransform retRect = reticleGo.GetComponent<RectTransform>();
-        retRect.anchorMin = new Vector2(0.5f, 0.5f);
-        retRect.anchorMax = new Vector2(0.5f, 0.5f);
-        retRect.sizeDelta = new Vector2(38f, 38f);
-        Image retImg = reticleGo.AddComponent<Image>();
-        retImg.sprite = reticleSprite;
-        retImg.color = hud.reticleIdleColor;
-        retImg.raycastTarget = false;
-        hud.reticleRect = retRect;
-        hud.reticleImage = retImg;
-
-        // Micro-bar khusus sisa api pohon yang sedang disemprot (muncul tepat di bawah reticle saat kena api)
+        // Bar tipis sisa api pohon yang sedang disemprot (muncul tepat di bawah crosshair saat kena api)
         GameObject targetBarBg = CreateUIObject("TargetFireBar", canvasGo.transform);
         RectTransform tbRect = targetBarBg.GetComponent<RectTransform>();
         tbRect.anchorMin = new Vector2(0.5f, 0.5f);
         tbRect.anchorMax = new Vector2(0.5f, 0.5f);
-        tbRect.anchoredPosition = new Vector2(0f, -34f);
-        tbRect.sizeDelta = new Vector2(68f, 6f);
+        tbRect.anchoredPosition = new Vector2(0f, -24f);
+        tbRect.sizeDelta = new Vector2(56f, 5f);
         Image tbImg = targetBarBg.AddComponent<Image>();
         tbImg.sprite = whiteSprite;
-        tbImg.color = charcoalBg;
+        tbImg.color = new Color(0f, 0f, 0f, 0.55f);
         tbImg.raycastTarget = false;
 
         GameObject targetFillGo = CreateUIObject("TargetFireFill", targetBarBg.transform);
         RectTransform tfRect = targetFillGo.GetComponent<RectTransform>();
         tfRect.anchorMin = new Vector2(0f, 0f);
         tfRect.anchorMax = new Vector2(1f, 1f);
-        tfRect.offsetMin = new Vector2(1f, 1f);
-        tfRect.offsetMax = new Vector2(-1f, -1f);
+        tfRect.offsetMin = Vector2.zero;
+        tfRect.offsetMax = Vector2.zero;
         Image tfImg = targetFillGo.AddComponent<Image>();
         tfImg.sprite = whiteSprite;
-        tfImg.color = emberOrange;
+        tfImg.color = new Color(1f, 0.55f, 0.2f, 1f);
         tfImg.raycastTarget = false;
 
         targetBarBg.SetActive(false);
         hud.targetBarRoot = targetBarBg;
         hud.targetBarFillRect = tfRect;
 
-        // ============================================================
-        // 3. BOTTOM-LEFT: LOW-PROFILE HARDWARE TELEMETRY STRIP
-        // ============================================================
-        GameObject telemetryStrip = CreateUIObject("TelemetryStrip", canvasGo.transform);
-        RectTransform telRect = telemetryStrip.GetComponent<RectTransform>();
-        telRect.anchorMin = new Vector2(0f, 0f);
-        telRect.anchorMax = new Vector2(0f, 0f);
-        telRect.pivot = new Vector2(0f, 0f);
-        telRect.anchoredPosition = new Vector2(36f, 28f);
-        telRect.sizeDelta = new Vector2(560f, 38f);
-        Image telBg = telemetryStrip.AddComponent<Image>();
-        telBg.sprite = whiteSprite;
-        telBg.color = new Color(0.086f, 0.078f, 0.071f, 0.72f);
+        // Kiri Bawah: Petunjuk kontrol singkat polos (tanpa kotak)
+        hud.controlHintLabel = CreateShadowText("ControlHintLabel", canvasGo.transform, font,
+            "A / D: Gerak   |   Space: Kalibrasi   |   R: Ulang", 16,
+            TextAnchor.LowerLeft, new Color(1f, 1f, 1f, 0.72f), new Vector2(36f, 24f), new Vector2(540f, 28f),
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), FontStyle.Normal);
 
-        GameObject dotGo = CreateUIObject("SensorStateDot", telemetryStrip.transform);
-        RectTransform dotRect = dotGo.GetComponent<RectTransform>();
-        dotRect.anchorMin = new Vector2(0f, 0.5f);
-        dotRect.anchorMax = new Vector2(0f, 0.5f);
-        dotRect.pivot = new Vector2(0.5f, 0.5f);
-        dotRect.anchoredPosition = new Vector2(18f, 0f);
-        dotRect.sizeDelta = new Vector2(9f, 9f);
-        Image dotImg = dotGo.AddComponent<Image>();
-        dotImg.sprite = dotSprite;
-        dotImg.color = emberOrange;
-        dotImg.raycastTarget = false;
-        hud.sensorDotImage = dotImg;
+        // Teks transisi antar ronde (polos di tengah atas, tanpa kotak)
+        hud.roundBannerLabel = CreateShadowText("RoundBannerLabel", canvasGo.transform, font,
+            "Ronde 1 selesai!", 32, TextAnchor.MiddleCenter, Color.white,
+            new Vector2(0f, 140f), new Vector2(700f, 48f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), FontStyle.Bold);
+        hud.roundBannerLabel.gameObject.SetActive(false);
 
-        hud.sensorStatusLabel = CreateUIText("TelemetryText", telemetryStrip.transform, font,
-            "MENYIAPKAN SENSOR...", 15, TextAnchor.MiddleLeft, parchmentText,
-            new Vector2(34f, 0f), new Vector2(512f, 32f),
-            new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), FontStyle.Normal);
+        // Layar Selesai (overlay gelap halus + teks bersih + tombol Main Lagi)
+        GameObject winOverlay = CreateUIObject("WinOverlay", canvasGo.transform);
+        RectTransform winRect = winOverlay.GetComponent<RectTransform>();
+        winRect.anchorMin = Vector2.zero;
+        winRect.anchorMax = Vector2.one;
+        winRect.offsetMin = Vector2.zero;
+        winRect.offsetMax = Vector2.zero;
+        Image winBg = winOverlay.AddComponent<Image>();
+        winBg.sprite = whiteSprite;
+        winBg.color = new Color(0f, 0f, 0f, 0.58f);
 
-        // ============================================================
-        // 4. UPPER-CENTER SLIM DISPATCH RIBBON (Non-Blocking Wave Cleared Banner)
-        // ============================================================
-        GameObject bannerGo = CreateUIObject("DispatchBanner", canvasGo.transform);
-        RectTransform banRect = bannerGo.GetComponent<RectTransform>();
-        banRect.anchorMin = new Vector2(0.5f, 0.76f);
-        banRect.anchorMax = new Vector2(0.5f, 0.76f);
-        banRect.sizeDelta = new Vector2(540f, 92f);
-        Image banBg = bannerGo.AddComponent<Image>();
-        banBg.sprite = whiteSprite;
-        banBg.color = new Color(0.086f, 0.078f, 0.071f, 0.88f);
-
-        CreateHairline("BannerTopAccent", bannerGo.transform, whiteSprite, hud.clearSage, true, 0f, 2f);
-        CreateHairline("BannerBottomRule", bannerGo.transform, whiteSprite, hairlineRule, false, 0f, 1f);
-
-        hud.dispatchTitleLabel = CreateUIText("DispatchTitle", bannerGo.transform, font, "SEKTOR 01 AMAN", 26,
-            TextAnchor.MiddleCenter, parchmentText,
-            new Vector2(0f, 14f), new Vector2(500f, 34f),
+        CreateShadowText("WinTitle", winOverlay.transform, font, "Selesai!", 54,
+            TextAnchor.MiddleCenter, Color.white, new Vector2(0f, 56f), new Vector2(500f, 68f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), FontStyle.Bold);
 
-        hud.dispatchSubtitleLabel = CreateUIText("DispatchSubtitle", bannerGo.transform, font,
-            "Titik api baru terdeteksi pada barisan pohon berikutnya...", 16,
-            TextAnchor.MiddleCenter, mutedParchment,
-            new Vector2(0f, -18f), new Vector2(500f, 24f),
+        hud.winSummaryLabel = CreateShadowText("WinSummary", winOverlay.transform, font,
+            "9 pohon api berhasil dipadamkan dalam 00:00", 24,
+            TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.90f), new Vector2(0f, -6f), new Vector2(680f, 38f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), FontStyle.Normal);
 
-        // Tombol Ulangi hanya aktif jika mode autoSpawnNextWave dimatikan
-        GameObject btnGo = CreateUIObject("RestartButton", bannerGo.transform);
+        GameObject btnGo = CreateUIObject("PlayAgainButton", winOverlay.transform);
         RectTransform btnRect = btnGo.GetComponent<RectTransform>();
-        btnRect.anchorMin = new Vector2(0.5f, 0f);
-        btnRect.anchorMax = new Vector2(0.5f, 0f);
-        btnRect.pivot = new Vector2(0.5f, 1f);
-        btnRect.anchoredPosition = new Vector2(0f, -12f);
-        btnRect.sizeDelta = new Vector2(210f, 44f);
+        btnRect.anchorMin = new Vector2(0.5f, 0.5f);
+        btnRect.anchorMax = new Vector2(0.5f, 0.5f);
+        btnRect.anchoredPosition = new Vector2(0f, -84f);
+        btnRect.sizeDelta = new Vector2(200f, 50f);
         Image btnImg = btnGo.AddComponent<Image>();
         btnImg.sprite = whiteSprite;
-        btnImg.color = emberOrange;
+        btnImg.color = Color.white;
         Button btn = btnGo.AddComponent<Button>();
         btn.targetGraphic = btnImg;
-        hud.restartButton = btn;
+        hud.playAgainButton = btn;
 
-        CreateUIText("RestartButtonLabel", btnGo.transform, font, "ULANGI MISI (R)", 16,
-            TextAnchor.MiddleCenter, parchmentText,
-            Vector2.zero, new Vector2(190f, 36f),
+        CreateUIText("PlayAgainLabel", btnGo.transform, font, "Main Lagi", 20,
+            TextAnchor.MiddleCenter, new Color(0.12f, 0.12f, 0.12f, 1f),
+            Vector2.zero, new Vector2(180f, 40f),
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), FontStyle.Bold);
 
-        btnGo.SetActive(false);
-        bannerGo.SetActive(false);
-        hud.dispatchBannerRoot = bannerGo;
+        winOverlay.SetActive(false);
+        hud.winOverlayRoot = winOverlay;
 
         // EventSystem
         GameObject esGo = new GameObject("EventSystem");
@@ -767,20 +674,26 @@ public static class FirefighterSceneSetup
         esGo.AddComponent<StandaloneInputModule>();
     }
 
-    private static void CreateHairline(string name, Transform parent, Sprite sprite, Color color, bool top, float inset, float thickness = 1f)
+    private static Text CreateShadowText(
+        string name,
+        Transform parent,
+        Font font,
+        string content,
+        int fontSize,
+        TextAnchor alignment,
+        Color color,
+        Vector2 anchoredPos,
+        Vector2 sizeDelta,
+        Vector2 anchorMin,
+        Vector2 anchorMax,
+        Vector2 pivot,
+        FontStyle fontStyle = FontStyle.Normal)
     {
-        GameObject go = CreateUIObject(name, parent);
-        RectTransform rect = go.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0f, top ? 1f : 0f);
-        rect.anchorMax = new Vector2(1f, top ? 1f : 0f);
-        rect.pivot = new Vector2(0.5f, top ? 1f : 0f);
-        rect.offsetMin = new Vector2(inset, top ? -thickness : 0f);
-        rect.offsetMax = new Vector2(-inset, top ? 0f : thickness);
-
-        Image img = go.AddComponent<Image>();
-        img.sprite = sprite;
-        img.color = color;
-        img.raycastTarget = false;
+        Text txt = CreateUIText(name, parent, font, content, fontSize, alignment, color, anchoredPos, sizeDelta, anchorMin, anchorMax, pivot, fontStyle);
+        Shadow shadow = txt.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
+        shadow.effectDistance = new Vector2(1.5f, -1.5f);
+        return txt;
     }
 
     private static ParticleSystem CreateTreeFlameParticles(Transform parent, Material mat)
@@ -1261,11 +1174,11 @@ public static class FirefighterSceneSetup
         return ImportAsSingleSprite(WhiteSpritePath);
     }
 
-    private static Sprite EnsureTacticalReticleSprite()
+    private static Sprite EnsureSimpleCrosshairSprite()
     {
-        if (!File.Exists(ReticleSpritePath))
+        if (!File.Exists(SimpleCrosshairPath))
         {
-            const int size = 128;
+            const int size = 64;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             Color clear = new Color(1f, 1f, 1f, 0f);
             for (int y = 0; y < size; y++)
@@ -1284,20 +1197,7 @@ public static class FirefighterSceneSetup
                     float dx = x - c;
                     float dy = y - c;
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    float adx = Mathf.Abs(dx);
-                    float ady = Mathf.Abs(dy);
-
-                    // Titik tengah presisi
-                    bool centerDot = dist <= 3.0f;
-
-                    // 4 garis tick taktis (atas, bawah, kiri, kanan) dengan ruang kosong di tengah
-                    bool horizTick = ady <= 2.2f && adx >= 16f && adx <= 36f;
-                    bool vertTick = adx <= 2.2f && ady >= 16f && ady <= 36f;
-
-                    // Busur sudut tipis seperti viewfinder instrumen
-                    bool outerArc = dist >= 44f && dist <= 47.5f && adx >= 18f && ady >= 18f;
-
-                    if (centerDot || horizTick || vertTick || outerArc)
+                    if (dist <= 4.5f)
                     {
                         tex.SetPixel(x, y, Color.white);
                     }
@@ -1305,40 +1205,12 @@ public static class FirefighterSceneSetup
             }
 
             tex.Apply();
-            File.WriteAllBytes(ReticleSpritePath, tex.EncodeToPNG());
+            File.WriteAllBytes(SimpleCrosshairPath, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(ReticleSpritePath, ImportAssetOptions.ForceUpdate);
+            AssetDatabase.ImportAsset(SimpleCrosshairPath, ImportAssetOptions.ForceUpdate);
         }
 
-        return ImportAsSingleSprite(ReticleSpritePath);
-    }
-
-    private static Sprite EnsureDotSprite()
-    {
-        if (!File.Exists(DotSpritePath))
-        {
-            const int size = 32;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
-            float radius = size * 0.44f;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x, y), center);
-                    float alpha = Mathf.Clamp01((radius - d) * 0.8f + 0.5f);
-                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, d <= radius ? alpha : 0f));
-                }
-            }
-
-            tex.Apply();
-            File.WriteAllBytes(DotSpritePath, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(DotSpritePath, ImportAssetOptions.ForceUpdate);
-        }
-
-        return ImportAsSingleSprite(DotSpritePath);
+        return ImportAsSingleSprite(SimpleCrosshairPath);
     }
 
     private static Sprite ImportAsSingleSprite(string assetPath)
